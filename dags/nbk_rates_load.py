@@ -20,7 +20,7 @@ SCHEMA = "zhanerke"                       # ваша схема в Neon
 
 @dag(
     schedule="0 9 * * *",               # каждый день в 9:00 по Алматы
-    start_date=pendulum.datetime(2026, 11, 1, tz="Asia/Almaty"),
+    start_date=pendulum.datetime(2026, 1, 1, tz="Asia/Almaty"),
     catchup=True,                        # догнать все дни с 1 декабря до сегодня
     max_active_runs=2,                   # не больше 2 дней одновременно — бережём сайт и базу
     default_args={
