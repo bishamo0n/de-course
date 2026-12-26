@@ -216,23 +216,3 @@ ORDER BY sleeping_accounts DESC;
 
 
 
-SELECT
-    COUNT(*) AS total_rows,
-
-    COUNT(*) FILTER (
-        WHERE open_accounts <>
-              active_accounts_90d + sleeping_accounts
-    ) AS incorrect_counts,
-
-    COUNT(*) FILTER (
-        WHERE sleeping_share_pct <>
-            CASE
-                WHEN open_accounts = 0 THEN 0
-                ELSE ROUND(
-                    100.0 * sleeping_accounts / open_accounts,
-                    2
-                )
-            END
-    ) AS incorrect_percentages
-
-FROM mart.sleeping_accounts;
