@@ -10,7 +10,7 @@
 --   dim_date      — сама дата (день не меняется и не повторяется)
 --   dim_currency  — код валюты (KZT, USD — стабильный и понятный)
 --   остальные     — хеш-ключ: md5('src|' || сущность || '|' || натуральный ключ)
---                   md5('stg|client|' || client_id), md5('stg|account|' || account_id) …
+--                   md5('src|client|' || client_id)md5('src|account|' || account_id)
 --                   тип сущности в ключе — чтобы клиент №5 и счёт №5 не получили один ключ
 --                   один и тот же клиент → всегда один и тот же ключ
 -- =====================================================================
@@ -47,6 +47,22 @@ CREATE TABLE dds.dim_client (
   branch_key   char(32) REFERENCES dds.dim_branch (branch_key)
 );
 
+-- ===== История клиентов SCD Type 2 =====
+
+CREATE TABLE IF NOT EXISTS dds.dim_client_hist (
+    client_key CHAR(32) NOT NULL,
+    client_id BIGINT NOT NULL,
+    last_name TEXT,
+    first_name TEXT,
+    city TEXT,
+    branch_key CHAR(32),
+    valid_from DATE NOT NULL,
+    valid_to DATE NOT NULL,
+    row_status CHAR(1) NOT NULL,
+    PRIMARY KEY (client_key, valid_from)
+);
+
+
 CREATE TABLE dds.dim_account (
   account_key   char(32) PRIMARY KEY,
   account_id    bigint NOT NULL UNIQUE,
@@ -68,7 +84,6 @@ CREATE TABLE dds.fact_transactions (
   channel       text NOT NULL,
   amount        numeric(18,2) NOT NULL
 );
-
 
 -- ===== 2. Измерения =====
 
@@ -113,7 +128,32 @@ FROM (
 ) x
 WHERE rn = 1;
 -- ожидаем: 5000 строк (+1 «неизвестный» = 5001)
+-- Первоначальное заполнение: одна версия на клиента
+TRUNCATE TABLE dds.dim_client_hist;
 
+INSERT INTO dds.dim_client_hist (
+    client_key,
+    client_id,
+    last_name,
+    first_name,
+    city,
+    branch_key,
+    valid_from,
+    valid_to,
+    row_status
+)
+SELECT
+    client_key,
+    client_id,
+    last_name,
+    first_name,
+    city,
+    branch_key,
+    DATE '1900-01-01',
+    DATE '9999-12-31',
+    'A'
+FROM dds.dim_client
+WHERE client_id <> -1;
 -- 2.5 Счета — все, даже сироты: у счёта своя жизнь
 INSERT INTO dds.dim_account (account_key, account_id, currency_code, open_date, close_date, status)
 SELECT md5('src|account|' || account_id), account_id, currency_code, open_date, close_date, status
@@ -173,6 +213,7 @@ WHERE client_key = md5('unknown');
 -- ===== Очистка — если нужно начать заново (сначала факт, потом измерения) =====
 -- DROP TABLE dds.fact_transactions;
 -- DROP TABLE dds.dim_account;
+-- DROP TABLE dds.dim_client_hist;
 -- DROP TABLE dds.dim_client;
 -- DROP TABLE dds.dim_branch;
 -- DROP TABLE dds.dim_currency;
