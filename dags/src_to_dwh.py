@@ -216,22 +216,30 @@ def src_to_dwh():
         print(f"Операций за {ds}: {len(rows)}")
 
     @task
-    def load_rates(ds=None):
-        """Курсы Нацбанка за день ds — сразу в хранилище. Код как на уроках 12–13."""
-        y, m, d = ds.split("-")
-        response = requests.get("https://nationalbank.kz/rss/get_rates.cfm",
-                                params={"fdate": f"{d}.{m}.{y}"}, timeout=30)
-        response.raise_for_status()
-        root = ET.fromstring(response.content)
-        rows = [(ds, item.findtext("title"), float(item.findtext("description")),
-                 int(item.findtext("quant")))
-                for item in root.findall("item")]
-
+    def load_rates():
+        neon = PostgresHook(postgres_conn_id="neon")
         dwh = PostgresHook(postgres_conn_id="dwh")
-        dwh.run("DELETE FROM stg.nbk_rates WHERE rate_date = %s", parameters=(ds,))
-        dwh.insert_rows(table="stg.nbk_rates", rows=rows,
-                        target_fields=["rate_date", "currency_code", "rate", "quant"])
-        print(f"Курсов за {ds}: {len(rows)}")
+
+        rows = neon.get_records("""
+            SELECT rate_date, currency_code, rate, quant
+            FROM zhanerke.stg_nbk_rates
+            ORDER BY rate_date, currency_code
+            """)
+
+        dwh.run("TRUNCATE TABLE stg.nbk_rates")
+
+        dwh.insert_rows(
+        table="stg.nbk_rates",
+        rows=rows,
+        target_fields=[
+            "rate_date",
+            "currency_code",
+            "rate",
+            "quant"
+        ]
+        )
+
+        print("Курсов загружено:", len(rows))
 
     # ---------- Проверка stg ----------
     @task
